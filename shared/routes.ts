@@ -129,4 +129,100 @@ export const api = {
       },
     },
   },
+  leaderboard: {
+    get: {
+      method: 'GET' as const,
+      path: `${API_BASE}/leaderboard`,
+      responses: {
+        200: z.array(z.object({
+          rank: z.number(),
+          userId: z.string(),
+          userName: z.string(),
+          userImageSrc: z.string(),
+          points: z.number(),
+          currentStreak: z.number(),
+        })),
+      },
+    },
+    weekly: {
+      method: 'GET' as const,
+      path: `${API_BASE}/leaderboard/weekly`,
+      responses: {
+        200: z.array(z.object({
+          rank: z.number(),
+          userId: z.string(),
+          userName: z.string(),
+          userImageSrc: z.string(),
+          weeklyXp: z.number(),
+        })),
+      },
+    },
+  },
+  practice: {
+    generate: {
+      method: 'POST' as const,
+      path: `${API_BASE}/practice/generate`,
+      input: z.object({
+        type: z.enum(['weakest', 'random', 'unit']).optional(),
+        unitId: z.number().optional(),
+      }),
+      responses: {
+        200: z.object({
+          challenges: z.array(z.custom<typeof challenges.$inferSelect & {
+            challengeOptions: typeof challengeOptions.$inferSelect[]
+          }>()),
+        }),
+        404: errorSchemas.notFound,
+      },
+    },
+    complete: {
+      method: 'POST' as const,
+      path: `${API_BASE}/practice/complete`,
+      input: z.object({
+        correctCount: z.number(),
+        totalCount: z.number(),
+      }),
+      responses: {
+        200: z.object({
+          xpEarned: z.number(),
+          heartsRestored: z.number(),
+        }),
+      },
+    },
+  },
+  achievements: {
+    list: {
+      method: 'GET' as const,
+      path: `${API_BASE}/achievements`,
+      responses: {
+        200: z.array(z.object({
+          id: z.string(),
+          title: z.string(),
+          description: z.string(),
+          iconSrc: z.string(),
+          unlockedAt: z.date().nullable(),
+          progress: z.number(),
+          target: z.number(),
+        })),
+      },
+    },
+  },
+  stats: {
+    get: {
+      method: 'GET' as const,
+      path: `${API_BASE}/stats`,
+      responses: {
+        200: z.object({
+          totalXp: z.number(),
+          lessonsCompleted: z.number(),
+          perfectLessons: z.number(),
+          currentStreak: z.number(),
+          longestStreak: z.number(),
+          totalPracticeTime: z.number(),
+          accuracyRate: z.number(),
+          languagesLearning: z.number(),
+        }),
+      },
+    },
+  },
 };

@@ -9,19 +9,18 @@ interface UnitBannerProps {
 
 export function UnitBanner({ title, description }: UnitBannerProps) {
   return (
-    <div className="w-full rounded-2xl bg-green-500 p-5 text-white flex items-center justify-between shadow-sm">
-      <div className="space-y-2.5">
-        <h3 className="text-2xl font-bold">{title}</h3>
-        <p className="text-lg text-green-100">{description}</p>
+    <div className="w-full rounded-3xl bg-white border border-slate-100 p-6 flex items-center justify-between shadow-sm">
+      <div className="space-y-1">
+        <h3 className="text-xl font-semibold text-slate-900 tracking-tight">{title}</h3>
+        <p className="text-slate-500">{description}</p>
       </div>
       <Link href="/lesson/review">
         <Button 
-          size="lg" 
-          variant="secondary"
-          className="hidden xl:flex border-2 border-b-4 active:border-b-2 border-green-600 bg-green-500 text-white hover:bg-green-400 hover:border-green-500"
+          variant="ghost"
+          className="hidden xl:flex text-blue-600 hover:text-blue-700 hover:bg-blue-50 bg-blue-50/50 rounded-xl px-4 py-2 h-auto"
         >
-          <NotebookText className="mr-2 h-5 w-5" />
-          Guidebook
+          <NotebookText className="mr-2 h-4 w-4" />
+          <span className="text-sm font-medium">Guidebook</span>
         </Button>
       </Link>
     </div>

@@ -15,8 +15,8 @@ export default function Learn() {
 
   if (isAuthLoading || isProgressLoading || isUnitsLoading) {
     return (
-      <div className="h-screen w-full flex items-center justify-center bg-white">
-        <Loader2 className="w-10 h-10 text-green-500 animate-spin" />
+      <div className="h-screen w-full flex items-center justify-center bg-slate-50">
+        <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
       </div>
     );
   }
@@ -33,25 +33,25 @@ export default function Learn() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen bg-white">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50">
       {/* Mobile Header */}
       <MobileHeader />
       
       {/* Sidebar */}
-      <div className="hidden lg:block w-[256px] shrink-0 sticky top-0 h-screen z-10">
-        <Sidebar />
+      <div className="hidden lg:block w-[280px] shrink-0 sticky top-0 h-screen z-10">
+        <Sidebar className="h-full" />
       </div>
 
       {/* Main Content Area */}
-      <main className="flex-1 lg:pl-10 pt-[80px] lg:pt-6 pb-24 lg:pb-10 px-4 max-w-[1056px] mx-auto flex gap-12">
+      <main className="flex-1 lg:pl-10 pt-[80px] lg:pt-8 pb-24 lg:pb-10 px-6 max-w-[1040px] mx-auto flex gap-10">
         
         {/* Feed */}
-        <div className="flex-1 w-full max-w-[600px] flex flex-col gap-10">
+        <div className="flex-1 w-full max-w-[640px] flex flex-col gap-12">
           {units?.map((unit) => (
-            <div key={unit.id} className="flex flex-col gap-10">
+            <div key={unit.id} className="flex flex-col gap-8">
               <UnitBanner title={unit.title} description={unit.description} />
               
-              <div className="flex flex-col items-center gap-6 relative">
+              <div className="flex flex-col items-center gap-5 relative py-2">
                  {unit.lessons.map((lesson, index) => {
                     // Logic to determine state
                     const isCompleted = lesson.completed;
@@ -79,23 +79,20 @@ export default function Learn() {
         </div>
 
         {/* Right Sidebar (Desktop only) */}
-        <div className="hidden xl:flex flex-col w-[368px] sticky top-6 h-fit gap-6">
+          <div className="hidden xl:flex flex-col w-[340px] sticky top-8 h-fit gap-6">
            <UserProgress />
            
-           <div className="border-2 border-slate-200 rounded-2xl p-4 flex flex-col gap-4">
-             <h3 className="font-bold text-slate-700 text-lg">Try Super for free</h3>
-             <img 
-               src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=800&q=80" 
-               alt="Super Preview"
-               className="rounded-xl w-full h-32 object-cover" 
-             />
-             <p className="text-slate-500 font-semibold leading-relaxed">
-                No ads, personalized practice, and unlimited hearts!
-             </p>
-             <button className="btn-super w-full py-3">
-                Upgrade to Super
+            <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col gap-4">
+             <div className="space-y-1">
+              <h3 className="font-semibold text-slate-900 text-lg">OpenLingo Plus</h3>
+              <p className="text-slate-500 text-sm leading-relaxed">
+                No ads, personalized practice, and unlimited hearts. Just learning.
+              </p>
+             </div>
+             <button className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl font-medium shadow-md hover:shadow-lg transition-all active:scale-[0.98] text-sm">
+               Start Free Trial
              </button>
-           </div>
+            </div>
         </div>
         
       </main>

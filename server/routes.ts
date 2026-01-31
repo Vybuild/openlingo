@@ -8,6 +8,11 @@ import { z } from "zod";
 // XP reward constants
 const LESSON_XP_REWARD = 10;
 const PERFECT_LESSON_BONUS = 5;
+const PRACTICE_XP_PER_CORRECT = 5;
+const PRACTICE_HEART_RESTORE_THRESHOLD = 5; // Correct answers to restore 1 heart
+
+// Heart regeneration interval (30 minutes in milliseconds)
+const HEART_REGEN_INTERVAL = 30 * 60 * 1000;
 
 export async function registerRoutes(
   httpServer: Server,
@@ -160,6 +165,99 @@ export async function registerRoutes(
     const input = { ...req.body, userId };
     const progress = await storage.upsertUserProgress(input);
     res.json(progress);
+  });
+
+  // === LEADERBOARD ROUTES ===
+  app.get(api.leaderboard.get.path, async (req, res) => {
+    const limit = Math.min(Number(req.query.limit) || 50, 100);
+    const leaderboard = await storage.getLeaderboard(limit);
+    res.json(leaderboard);
+  });
+
+  app.get(api.leaderboard.weekly.path, async (req, res) => {
+    const limit = Math.min(Number(req.query.limit) || 50, 100);
+    const leaderboard = await storage.getWeeklyLeaderboard(limit);
+    res.json(leaderboard);
+  });
+
+  // === PRACTICE MODE ROUTES ===
+  app.post(api.practice.generate.path, async (req, res) => {
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    const { type = 'random', unitId } = req.body;
+    
+    let challenges;
+    
+    switch (type) {
+      case 'weakest':
+        challenges = await storage.getWeakestChallenges(userId, 10);
+        break;
+      case 'unit':
+        if (!unitId) {
+          return res.status(400).json({ message: "unitId required for unit practice" });
+        }
+        challenges = await storage.getUnitChallenges(unitId, 10);
+        break;
+      case 'random':
+      default:
+        const progress = await storage.getUserProgress(userId);
+        const courseId = progress?.activeCourseId ?? 1;
+        challenges = await storage.getRandomChallenges(courseId, 10);
+    }
+    
+    if (challenges.length === 0) {
+      return res.status(404).json({ message: "No challenges found for practice" });
+    }
+    
+    res.json({ challenges });
+  });
+
+  app.post(api.practice.complete.path, async (req, res) => {
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    const { correctCount, totalCount } = req.body;
+    
+    // Calculate XP earned
+    const xpEarned = correctCount * PRACTICE_XP_PER_CORRECT;
+    
+    // Calculate hearts to restore
+    const heartsRestored = Math.floor(correctCount / PRACTICE_HEART_RESTORE_THRESHOLD);
+    
+    // Update user progress
+    if (xpEarned > 0) {
+      await storage.updateUserPoints(userId, xpEarned);
+    }
+    
+    if (heartsRestored > 0) {
+      await storage.updateUserHearts(userId, heartsRestored);
+    }
+    
+    // Update streak
+    await storage.updateStreak(userId);
+    
+    res.json({ xpEarned, heartsRestored });
+  });
+
+  // === ACHIEVEMENTS ROUTE ===
+  app.get(api.achievements.list.path, async (req, res) => {
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    
+    const achievements = await storage.getUserAchievements(userId);
+    res.json(achievements);
+  });
+
+  // === STATS ROUTE ===
+  app.get(api.stats.get.path, async (req, res) => {
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    
+    const stats = await storage.getUserStats(userId);
+    res.json(stats);
   });
 
   // === SEED DATA ===

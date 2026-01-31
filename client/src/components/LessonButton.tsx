@@ -1,5 +1,4 @@
 import { Check, Star, Crown } from "lucide-react";
-import { CircularProgressbarWithChildren } from "react-circular-progressbar";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
 
@@ -37,31 +36,29 @@ export function LessonButton({ id, index, totalCount, current, locked, percentag
       style={{ right: `${indentation}px` }}
     >
       {current ? (
-        <div className="h-[102px] w-[102px] relative">
-            {/* Tooltip bounce animation */}
-            <div className="absolute -top-12 left-1/2 -translate-x-1/2 px-3 py-2.5 border-2 border-slate-200 bg-white text-slate-700 font-bold uppercase tracking-wide rounded-xl animate-bounce z-10 shadow-sm text-sm whitespace-nowrap">
-              Start
-              <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-t-[8px] border-t-slate-200" />
+        <div className="h-[90px] w-[90px] relative">
+            <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-3 py-1.5 border border-slate-200 bg-white text-slate-600 rounded-full text-xs font-medium shadow-sm whitespace-nowrap">
+              Start here
             </div>
             
             <Link href={href}>
               <div 
-                className="h-[80px] w-[80px] rounded-full bg-green-500 border-b-8 border-green-600 flex items-center justify-center cursor-pointer active:border-b-0 active:translate-y-2 transition-all hover:bg-green-400 mx-auto mt-2 relative z-10"
+                className="h-[64px] w-[64px] md:h-[72px] md:w-[72px] rounded-full bg-blue-600 text-white flex items-center justify-center cursor-pointer transition-all hover:bg-blue-500 shadow-sm mx-auto mt-2 relative z-10"
               >
-                 <Icon className={cn("h-10 w-10", isCompleted ? "stroke-white" : "fill-white stroke-none")} />
+                 <Icon className="h-7 w-7" />
               </div>
             </Link>
         </div>
       ) : locked ? (
-        <div className="h-[80px] w-[80px] rounded-full bg-slate-200 border-b-8 border-slate-300 flex items-center justify-center mx-auto">
-          <Icon className="h-10 w-10 stroke-slate-400" />
+        <div className="h-[64px] w-[64px] md:h-[72px] md:w-[72px] rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center mx-auto">
+          <Icon className="h-7 w-7 text-slate-400" />
         </div>
       ) : (
         <Link href={href}>
             <div 
-              className="h-[80px] w-[80px] rounded-full bg-amber-400 border-b-8 border-amber-500 flex items-center justify-center cursor-pointer active:border-b-0 active:translate-y-2 transition-all hover:bg-amber-300 mx-auto"
+              className="h-[64px] w-[64px] md:h-[72px] md:w-[72px] rounded-full bg-white border border-slate-200 flex items-center justify-center cursor-pointer transition-all hover:bg-slate-50 shadow-sm mx-auto"
             >
-                <Icon className={cn("h-10 w-10", isCompleted ? "stroke-white" : "fill-white stroke-none")} />
+                <Icon className="h-7 w-7 text-slate-900" />
             </div>
         </Link>
       )}

@@ -3,7 +3,41 @@ import {
   courses, units, lessons, challenges, challengeOptions, userProgress, challengeProgress, lessonProgress,
   type Course, type Unit, type Lesson, type Challenge, type ChallengeOption, type UserProgress, type LessonProgress
 } from "@shared/schema";
-import { eq, and, asc, sql } from "drizzle-orm";
+import { eq, and, asc, desc, sql, gte, lte } from "drizzle-orm";
+
+// Leaderboard entry type
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  userName: string;
+  userImageSrc: string;
+  points: number;
+  currentStreak: number;
+  weeklyXp?: number;
+}
+
+// User stats type
+export interface UserStats {
+  totalXp: number;
+  lessonsCompleted: number;
+  perfectLessons: number;
+  currentStreak: number;
+  longestStreak: number;
+  totalPracticeTime: number;
+  accuracyRate: number;
+  languagesLearning: number;
+}
+
+// Achievement type
+export interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  iconSrc: string;
+  unlockedAt: Date | null;
+  progress: number;
+  target: number;
+}
 
 export interface IStorage {
   // Courses
@@ -29,6 +63,19 @@ export interface IStorage {
   
   // Challenge Progress
   updateChallengeProgress(userId: string, challengeId: number, correct: boolean): Promise<void>;
+  
+  // Leaderboard
+  getLeaderboard(limit?: number): Promise<LeaderboardEntry[]>;
+  getWeeklyLeaderboard(limit?: number): Promise<LeaderboardEntry[]>;
+  
+  // Practice Mode
+  getWeakestChallenges(userId: string, limit?: number): Promise<(Challenge & { challengeOptions: ChallengeOption[] })[]>;
+  getRandomChallenges(courseId: number, limit?: number): Promise<(Challenge & { challengeOptions: ChallengeOption[] })[]>;
+  getUnitChallenges(unitId: number, limit?: number): Promise<(Challenge & { challengeOptions: ChallengeOption[] })[]>;
+  
+  // Stats & Achievements
+  getUserStats(userId: string): Promise<UserStats>;
+  getUserAchievements(userId: string): Promise<Achievement[]>;
   
   // Seeding/Admin
   createCourse(course: typeof courses.$inferInsert): Promise<Course>;
@@ -271,6 +318,247 @@ export class DatabaseStorage implements IStorage {
   async createChallengeOption(option: typeof challengeOptions.$inferInsert) {
     const [newOption] = await db.insert(challengeOptions).values(option).returning();
     return newOption;
+  }
+
+  // === LEADERBOARD ===
+  async getLeaderboard(limit = 50): Promise<LeaderboardEntry[]> {
+    const results = await db.select({
+      userId: userProgress.userId,
+      userName: userProgress.userName,
+      userImageSrc: userProgress.userImageSrc,
+      points: userProgress.points,
+      currentStreak: userProgress.currentStreak,
+    })
+      .from(userProgress)
+      .orderBy(desc(userProgress.points))
+      .limit(limit);
+    
+    return results.map((r, i) => ({
+      ...r,
+      rank: i + 1,
+    }));
+  }
+
+  async getWeeklyLeaderboard(limit = 50): Promise<LeaderboardEntry[]> {
+    // Get users ordered by daily XP earned (as proxy for weekly activity)
+    const results = await db.select({
+      userId: userProgress.userId,
+      userName: userProgress.userName,
+      userImageSrc: userProgress.userImageSrc,
+      points: userProgress.points,
+      currentStreak: userProgress.currentStreak,
+      weeklyXp: userProgress.dailyXpEarned, // For now use daily, could add weekly column
+    })
+      .from(userProgress)
+      .orderBy(desc(userProgress.dailyXpEarned))
+      .limit(limit);
+    
+    return results.map((r, i) => ({
+      ...r,
+      rank: i + 1,
+    }));
+  }
+
+  // === PRACTICE MODE ===
+  async getWeakestChallenges(userId: string, limit = 10): Promise<(Challenge & { challengeOptions: ChallengeOption[] })[]> {
+    // Find challenges where user has highest incorrectCount relative to correctCount
+    const weakChallengeProgress = await db.select({
+      challengeId: challengeProgress.challengeId,
+    })
+      .from(challengeProgress)
+      .where(eq(challengeProgress.userId, userId))
+      .orderBy(desc(sql`${challengeProgress.incorrectCount} - ${challengeProgress.correctCount}`))
+      .limit(limit);
+    
+    const challengeIds = weakChallengeProgress.map(cp => cp.challengeId);
+    
+    if (challengeIds.length === 0) {
+      // No progress yet, return random challenges
+      return this.getRandomChallenges(1, limit);
+    }
+    
+    const result: (Challenge & { challengeOptions: ChallengeOption[] })[] = [];
+    for (const id of challengeIds) {
+      const [challenge] = await db.select().from(challenges).where(eq(challenges.id, id));
+      if (challenge) {
+        const options = await db.select().from(challengeOptions).where(eq(challengeOptions.challengeId, id));
+        result.push({ ...challenge, challengeOptions: options });
+      }
+    }
+    return result;
+  }
+
+  async getRandomChallenges(courseId: number, limit = 10): Promise<(Challenge & { challengeOptions: ChallengeOption[] })[]> {
+    // Get all lessons from the course
+    const courseUnits = await db.select().from(units).where(eq(units.courseId, courseId));
+    const unitIds = courseUnits.map(u => u.id);
+    
+    if (unitIds.length === 0) return [];
+    
+    // Get random challenges from these units
+    const allChallenges = await db.select()
+      .from(challenges)
+      .innerJoin(lessons, eq(challenges.lessonId, lessons.id))
+      .where(sql`${lessons.unitId} IN (${sql.join(unitIds.map(id => sql`${id}`), sql`, `)})`)
+      .orderBy(sql`RANDOM()`)
+      .limit(limit);
+    
+    const result: (Challenge & { challengeOptions: ChallengeOption[] })[] = [];
+    for (const { challenges: challenge } of allChallenges) {
+      const options = await db.select().from(challengeOptions).where(eq(challengeOptions.challengeId, challenge.id));
+      result.push({ ...challenge, challengeOptions: options });
+    }
+    return result;
+  }
+
+  async getUnitChallenges(unitId: number, limit = 10): Promise<(Challenge & { challengeOptions: ChallengeOption[] })[]> {
+    const unitLessons = await db.select().from(lessons).where(eq(lessons.unitId, unitId));
+    const lessonIds = unitLessons.map(l => l.id);
+    
+    if (lessonIds.length === 0) return [];
+    
+    const allChallenges = await db.select()
+      .from(challenges)
+      .where(sql`${challenges.lessonId} IN (${sql.join(lessonIds.map(id => sql`${id}`), sql`, `)})`)
+      .orderBy(sql`RANDOM()`)
+      .limit(limit);
+    
+    const result: (Challenge & { challengeOptions: ChallengeOption[] })[] = [];
+    for (const challenge of allChallenges) {
+      const options = await db.select().from(challengeOptions).where(eq(challengeOptions.challengeId, challenge.id));
+      result.push({ ...challenge, challengeOptions: options });
+    }
+    return result;
+  }
+
+  // === USER STATS ===
+  async getUserStats(userId: string): Promise<UserStats> {
+    const progress = await this.getUserProgress(userId);
+    
+    // Count completed lessons
+    const completedLessons = await db.select({ count: sql<number>`count(*)` })
+      .from(lessonProgress)
+      .where(and(eq(lessonProgress.userId, userId), eq(lessonProgress.completed, true)));
+    
+    // Count perfect lessons (score = 100)
+    const perfectLessons = await db.select({ count: sql<number>`count(*)` })
+      .from(lessonProgress)
+      .where(and(
+        eq(lessonProgress.userId, userId), 
+        eq(lessonProgress.completed, true),
+        eq(lessonProgress.bestScore, 100)
+      ));
+    
+    // Calculate accuracy rate from challenge progress
+    const challengeStats = await db.select({
+      totalCorrect: sql<number>`COALESCE(SUM(${challengeProgress.correctCount}), 0)`,
+      totalIncorrect: sql<number>`COALESCE(SUM(${challengeProgress.incorrectCount}), 0)`,
+    })
+      .from(challengeProgress)
+      .where(eq(challengeProgress.userId, userId));
+    
+    const totalCorrect = Number(challengeStats[0]?.totalCorrect ?? 0);
+    const totalIncorrect = Number(challengeStats[0]?.totalIncorrect ?? 0);
+    const totalAttempts = totalCorrect + totalIncorrect;
+    const accuracyRate = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : 0;
+    
+    // Count unique courses with progress
+    const activeCourses = progress?.activeCourseId ? 1 : 0;
+    
+    return {
+      totalXp: progress?.points ?? 0,
+      lessonsCompleted: Number(completedLessons[0]?.count ?? 0),
+      perfectLessons: Number(perfectLessons[0]?.count ?? 0),
+      currentStreak: progress?.currentStreak ?? 0,
+      longestStreak: progress?.longestStreak ?? 0,
+      totalPracticeTime: 0, // Would need session tracking to calculate
+      accuracyRate,
+      languagesLearning: activeCourses,
+    };
+  }
+
+  // === ACHIEVEMENTS ===
+  async getUserAchievements(userId: string): Promise<Achievement[]> {
+    const stats = await this.getUserStats(userId);
+    const progress = await this.getUserProgress(userId);
+    
+    // Define achievement criteria
+    const achievements: Achievement[] = [
+      {
+        id: "first_lesson",
+        title: "First Steps",
+        description: "Complete your first lesson",
+        iconSrc: "/achievements/first-lesson.svg",
+        unlockedAt: stats.lessonsCompleted >= 1 ? new Date() : null,
+        progress: Math.min(stats.lessonsCompleted, 1),
+        target: 1,
+      },
+      {
+        id: "streak_7",
+        title: "Week Warrior",
+        description: "Maintain a 7-day streak",
+        iconSrc: "/achievements/streak-7.svg",
+        unlockedAt: (progress?.longestStreak ?? 0) >= 7 ? new Date() : null,
+        progress: Math.min(progress?.currentStreak ?? 0, 7),
+        target: 7,
+      },
+      {
+        id: "streak_30",
+        title: "Month Master",
+        description: "Maintain a 30-day streak",
+        iconSrc: "/achievements/streak-30.svg",
+        unlockedAt: (progress?.longestStreak ?? 0) >= 30 ? new Date() : null,
+        progress: Math.min(progress?.currentStreak ?? 0, 30),
+        target: 30,
+      },
+      {
+        id: "perfect_10",
+        title: "Perfectionist",
+        description: "Complete 10 lessons with 100% accuracy",
+        iconSrc: "/achievements/perfect-10.svg",
+        unlockedAt: stats.perfectLessons >= 10 ? new Date() : null,
+        progress: Math.min(stats.perfectLessons, 10),
+        target: 10,
+      },
+      {
+        id: "xp_1000",
+        title: "XP Hunter",
+        description: "Earn 1,000 total XP",
+        iconSrc: "/achievements/xp-1000.svg",
+        unlockedAt: stats.totalXp >= 1000 ? new Date() : null,
+        progress: Math.min(stats.totalXp, 1000),
+        target: 1000,
+      },
+      {
+        id: "xp_10000",
+        title: "XP Legend",
+        description: "Earn 10,000 total XP",
+        iconSrc: "/achievements/xp-10000.svg",
+        unlockedAt: stats.totalXp >= 10000 ? new Date() : null,
+        progress: Math.min(stats.totalXp, 10000),
+        target: 10000,
+      },
+      {
+        id: "lessons_25",
+        title: "Quarter Century",
+        description: "Complete 25 lessons",
+        iconSrc: "/achievements/lessons-25.svg",
+        unlockedAt: stats.lessonsCompleted >= 25 ? new Date() : null,
+        progress: Math.min(stats.lessonsCompleted, 25),
+        target: 25,
+      },
+      {
+        id: "accuracy_90",
+        title: "Sharp Mind",
+        description: "Achieve 90% overall accuracy",
+        iconSrc: "/achievements/accuracy-90.svg",
+        unlockedAt: stats.accuracyRate >= 90 ? new Date() : null,
+        progress: stats.accuracyRate,
+        target: 90,
+      },
+    ];
+    
+    return achievements;
   }
 }
 
