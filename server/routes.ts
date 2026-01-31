@@ -5,6 +5,10 @@ import { api } from "@shared/routes";
 import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
 import { z } from "zod";
 
+// XP reward constants
+const LESSON_XP_REWARD = 10;
+const PERFECT_LESSON_BONUS = 5;
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -27,9 +31,15 @@ export async function registerRoutes(
   });
 
   app.get(api.units.list.path, async (req, res) => {
-    // For MVP, just getting units for the first course or active course
-    // In a real app, userId comes from session
-    const units = await storage.getUnits(1); // Hardcoded course ID 1 for MVP
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    
+    // Get user's active course instead of hardcoded value
+    const progress = await storage.getUserProgress(userId);
+    const courseId = progress?.activeCourseId ?? 1; // Default to 1 only if no progress
+    
+    const units = await storage.getUnits(courseId, userId);
     res.json(units);
   });
 
@@ -39,10 +49,79 @@ export async function registerRoutes(
     res.json(lesson);
   });
 
+  // Challenge answer endpoint - handles hearts and progress
+  app.post(api.challenges.answer.path, async (req, res) => {
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    const challengeId = Number(req.params.id);
+    const { correct } = req.body;
+    
+    // Update challenge progress
+    await storage.updateChallengeProgress(userId, challengeId, correct);
+    
+    // Deduct heart on wrong answer
+    if (!correct) {
+      const progress = await storage.getUserProgress(userId);
+      if (progress && progress.hearts > 0) {
+        await storage.updateUserHearts(userId, -1);
+      }
+    }
+    
+    const updatedProgress = await storage.getUserProgress(userId);
+    res.json({ 
+      correct,
+      hearts: updatedProgress?.hearts ?? 0,
+      message: correct ? "Correct!" : "Incorrect"
+    });
+  });
+
   app.post(api.lessons.complete.path, async (req, res) => {
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    const lessonId = Number(req.params.id);
+    const { score = 100 } = req.body; // Score out of 100
+    
+    // Calculate XP reward
+    let xpEarned = LESSON_XP_REWARD;
+    if (score === 100) {
+      xpEarned += PERFECT_LESSON_BONUS; // Bonus for perfect score
+    }
+    
+    // Update lesson progress
+    await storage.completeLessonProgress(userId, lessonId, score, xpEarned);
+    
     // Update user points
-    // Mock response for now
-    res.json({ message: "Lesson completed", points: 10 });
+    await storage.updateUserPoints(userId, xpEarned);
+    
+    // Update streak
+    await storage.updateStreak(userId);
+    
+    const updatedProgress = await storage.getUserProgress(userId);
+    
+    res.json({ 
+      message: "Lesson completed!",
+      xpEarned,
+      totalPoints: updatedProgress?.points ?? 0,
+      currentStreak: updatedProgress?.currentStreak ?? 0,
+      dailyXpEarned: updatedProgress?.dailyXpEarned ?? 0,
+      dailyGoalXp: updatedProgress?.dailyGoalXp ?? 20
+    });
+  });
+
+  // Refill hearts endpoint
+  app.post(api.userProgress.refillHearts.path, async (req, res) => {
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    
+    const progress = await storage.getUserProgress(userId);
+    if (!progress) return res.status(404).json({ message: "Progress not found" });
+    
+    // Refill hearts to max
+    const updated = await storage.updateUserHearts(userId, progress.maxHearts - progress.hearts);
+    res.json(updated);
   });
 
   app.get(api.userProgress.get.path, async (req, res) => {
@@ -61,7 +140,12 @@ export async function registerRoutes(
         userImageSrc: "/mascot.svg",
         activeCourseId: 1,
         hearts: 5,
+        maxHearts: 5,
         points: 0,
+        currentStreak: 0,
+        longestStreak: 0,
+        dailyGoalXp: 20,
+        dailyXpEarned: 0
       });
     }
     
@@ -70,60 +154,18 @@ export async function registerRoutes(
 
   app.post(api.userProgress.upsert.path, async (req, res) => {
     if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
     
-    const input = api.userProgress.upsert.input.parse(req.body);
+    const input = { ...req.body, userId };
     const progress = await storage.upsertUserProgress(input);
     res.json(progress);
   });
 
   // === SEED DATA ===
-  // Simple check to seed if empty
-  const existingCourses = await storage.getCourses();
-  if (existingCourses.length === 0) {
-    console.log("Seeding database...");
-    const course = await storage.createCourse({
-      title: "Spanish",
-      imageSrc: "/es.svg",
-    });
-
-    const unit = await storage.createUnit({
-      courseId: course.id,
-      title: "Unit 1",
-      description: "Learn the basics of Spanish",
-      order: 1,
-    });
-
-    const lesson = await storage.createLesson({
-      unitId: unit.id,
-      title: "Nouns",
-      order: 1,
-    });
-
-    const challenge1 = await storage.createChallenge({
-      lessonId: lesson.id,
-      type: "SELECT",
-      question: "Which one of these is 'the man'?",
-      order: 1,
-    });
-
-    await storage.createChallengeOption({ challengeId: challenge1.id, text: "el hombre", correct: true, imageSrc: "/man.svg", audioSrc: "/es_man.mp3" });
-    await storage.createChallengeOption({ challengeId: challenge1.id, text: "la mujer", correct: false, imageSrc: "/woman.svg", audioSrc: "/es_woman.mp3" });
-    await storage.createChallengeOption({ challengeId: challenge1.id, text: "el niño", correct: false, imageSrc: "/boy.svg", audioSrc: "/es_boy.mp3" });
-
-    const challenge2 = await storage.createChallenge({
-      lessonId: lesson.id,
-      type: "ASSIST",
-      question: "The man",
-      order: 2,
-    });
-    
-    await storage.createChallengeOption({ challengeId: challenge2.id, text: "el", correct: true, audioSrc: "/es_el.mp3" });
-    await storage.createChallengeOption({ challengeId: challenge2.id, text: "hombre", correct: true, audioSrc: "/es_hombre.mp3" });
-    await storage.createChallengeOption({ challengeId: challenge2.id, text: "la", correct: false, audioSrc: "/es_la.mp3" });
-    await storage.createChallengeOption({ challengeId: challenge2.id, text: "mujer", correct: false, audioSrc: "/es_mujer.mp3" });
-    
-    console.log("Database seeded!");
-  }
+  // Auto-seed on startup if database is empty
+  const { seedDatabase } = await import("./seed");
+  await seedDatabase();
 
   return httpServer;
 }
