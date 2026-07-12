@@ -265,5 +265,9 @@ export async function registerRoutes(
   const { seedDatabase } = await import("./seed");
   await seedDatabase();
 
+  // Kannada script course (idempotent)
+  const { seedKannadaCourse } = await import("./seed-kannada");
+  await seedKannadaCourse();
+
   return httpServer;
 }
