@@ -1,12 +1,15 @@
 import { useLesson, useCompleteLesson } from "@/hooks/use-lesson";
 import { useRoute, useLocation } from "wouter";
-import { Loader2, X, CircleCheck, AlertCircle } from "lucide-react";
+import { Loader2, X, CircleCheck, AlertCircle, Heart } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
+import { useUserProgress } from "@/hooks/use-user-progress";
+
+const XP_PER_LESSON = 10;
 
 export default function Lesson() {
   const [, params] = useRoute("/lesson/:id");
@@ -14,13 +17,15 @@ export default function Lesson() {
   const lessonId = Number(params?.id);
 
   const { data: lesson, isLoading } = useLesson(lessonId);
-  const { mutate: completeLesson } = useCompleteLesson();
+  const { data: userProgress } = useUserProgress();
+  const { mutate: completeLesson, data: completionResult } = useCompleteLesson();
   const { width, height } = useWindowSize();
 
   const [currentChallengeIndex, setCurrentChallengeIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [status, setStatus] = useState<"none" | "correct" | "wrong">("none");
   const [completed, setCompleted] = useState(false);
+  const [hearts, setHearts] = useState(userProgress?.hearts ?? 5);
 
   if (isLoading || !lesson) {
     return (
@@ -44,6 +49,7 @@ export default function Lesson() {
       // Play success sound
     } else {
       setStatus("wrong");
+      setHearts((prev) => Math.max(0, prev - 1));
       // Play error sound
     }
   };
@@ -60,6 +66,7 @@ export default function Lesson() {
   };
 
   if (completed) {
+    const xpEarned = completionResult?.xpEarned ?? XP_PER_LESSON;
     return (
       <>
         <Confetti width={width} height={height} numberOfPieces={500} recycle={false} />
@@ -72,7 +79,12 @@ export default function Lesson() {
           />
           <div className="space-y-4">
              <h1 className="text-4xl font-extrabold text-green-500">Lesson Complete!</h1>
-             <p className="text-xl text-slate-500 font-bold">You earned 10 XP</p>
+             <p className="text-xl text-slate-500 font-bold">You earned {xpEarned} XP</p>
+             {completionResult?.currentStreak && completionResult.currentStreak > 1 && (
+               <p className="text-lg text-orange-500 font-semibold">
+                 🔥 {completionResult.currentStreak} day streak!
+               </p>
+             )}
           </div>
           <Button 
             className="w-full btn-primary h-12 text-lg"
@@ -95,7 +107,8 @@ export default function Lesson() {
         />
         <Progress value={progressPercentage} className="h-4 rounded-full bg-slate-200" />
         <div className="text-rose-500 flex items-center gap-2 font-bold shrink-0">
-           {/* Hearts would go here */}
+           <Heart className="w-6 h-6 fill-rose-500" />
+           <span>{hearts}</span>
         </div>
       </div>
 

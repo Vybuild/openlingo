@@ -60,7 +60,47 @@ async function upsertUser(claims: any) {
   });
 }
 
+// Local development mode: bypass Replit OIDC entirely and act as a fixed
+// local user. Enabled with AUTH_MODE=local in .env — addresses the
+// "tightly coupled to Replit Auth / no guest mode" gap from the
+// architecture review without touching the production flow.
+const LOCAL_MODE = process.env.AUTH_MODE === "local";
+export const LOCAL_USER_ID = "local-dev-user";
+const LOCAL_USER = {
+  id: LOCAL_USER_ID,
+  email: "dev@openlingo.local",
+  firstName: "Ritvik",
+  lastName: null,
+  profileImageUrl: null,
+};
+
+function setupLocalAuth(app: Express) {
+  app.use((req, _res, next) => {
+    (req as any).user = {
+      claims: {
+        sub: LOCAL_USER.id,
+        email: LOCAL_USER.email,
+        first_name: LOCAL_USER.firstName,
+      },
+      // Far-future expiry so the token-refresh path in isAuthenticated
+      // never triggers.
+      expires_at: Math.floor(Date.now() / 1000) + 10 * 365 * 24 * 3600,
+    };
+    req.isAuthenticated = (() => true) as typeof req.isAuthenticated;
+    next();
+  });
+  app.get("/api/login", (_req, res) => res.redirect("/learn"));
+  app.get("/api/callback", (_req, res) => res.redirect("/learn"));
+  app.get("/api/logout", (_req, res) => res.redirect("/"));
+}
+
 export async function setupAuth(app: Express) {
+  if (LOCAL_MODE) {
+    await authStorage.upsertUser(LOCAL_USER);
+    setupLocalAuth(app);
+    return;
+  }
+
   app.set("trust proxy", 1);
   app.use(getSession());
   app.use(passport.initialize());

@@ -9,28 +9,28 @@ export function UserProgress() {
   if (!progress) return null;
 
   return (
-    <div className="flex items-center justify-between w-full gap-4 sticky top-0 bg-white/90 backdrop-blur-sm z-40 py-4 px-2 border-b-2 border-slate-100 lg:border-none lg:bg-transparent lg:static">
+    <div className="flex items-center justify-between w-full gap-4 sticky top-0 bg-white/80 backdrop-blur-md z-40 py-3 px-2 border-b border-slate-100 lg:border-none lg:bg-transparent lg:static">
       <Link href="/courses">
-        <Button variant="ghost" className="text-slate-500 hover:text-slate-600">
+        <Button variant="ghost" className="text-slate-500 hover:text-slate-900">
           <img 
             src={progress.activeCourseId ? "/images/flags/es.svg" : "/images/flags/placeholder.svg"} 
             alt="Course" 
-            className="w-8 h-6 rounded-md border-2 border-slate-200 mr-2"
+            className="w-7 h-5 rounded border border-slate-200 mr-2"
             onError={(e) => (e.currentTarget.src = "https://placehold.co/32x24/png")}
           />
         </Button>
       </Link>
       
       <Link href="/shop">
-        <Button variant="ghost" className="text-orange-500 hover:text-orange-600 hover:bg-orange-50 font-bold">
-          <Zap className="w-5 h-5 mr-2 fill-current" />
+        <Button variant="ghost" className="text-amber-500 hover:text-amber-600 hover:bg-amber-50 font-medium">
+          <Zap className="w-5 h-5 mr-2" fill="currentColor" strokeWidth={0} />
           {progress.points}
         </Button>
       </Link>
 
       <Link href="/shop">
-        <Button variant="ghost" className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 font-bold">
-          <Heart className="w-5 h-5 mr-2 fill-current" />
+        <Button variant="ghost" className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 font-medium">
+          <Heart className="w-5 h-5 mr-2" fill="currentColor" strokeWidth={0} />
           {progress.hearts === -1 ? <Infinity className="w-4 h-4" /> : progress.hearts}
         </Button>
       </Link>
