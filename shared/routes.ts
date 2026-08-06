@@ -163,7 +163,7 @@ export const api = {
       method: 'POST' as const,
       path: `${API_BASE}/practice/generate`,
       input: z.object({
-        type: z.enum(['weakest', 'random', 'unit']).optional(),
+        type: z.enum(['weakest', 'random', 'unit', 'due']).optional(),
         unitId: z.number().optional(),
       }),
       responses: {
@@ -173,6 +173,13 @@ export const api = {
           }>()),
         }),
         404: errorSchemas.notFound,
+      },
+    },
+    dueCount: {
+      method: 'GET' as const,
+      path: `${API_BASE}/practice/due-count`,
+      responses: {
+        200: z.object({ count: z.number() }),
       },
     },
     complete: {

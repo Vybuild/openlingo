@@ -1,6 +1,33 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@shared/routes";
 
+// Count of challenges due for spaced-repetition review right now.
+export function useDueCount() {
+  return useQuery<number>({
+    queryKey: ["practice", "due-count"],
+    queryFn: async () => {
+      const res = await fetch(api.practice.dueCount.path, { credentials: "include" });
+      if (!res.ok) return 0;
+      const data = await res.json();
+      return data.count as number;
+    },
+  });
+}
+
+// Records a single answer so the SRS scheduler advances that challenge's due date.
+export function useRecordAnswer() {
+  return useMutation<void, Error, { challengeId: number; correct: boolean }>({
+    mutationFn: async ({ challengeId, correct }) => {
+      await fetch(api.challenges.answer.path.replace(":id", String(challengeId)), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ correct }),
+      });
+    },
+  });
+}
+
 export interface Challenge {
   id: number;
   lessonId: number;
@@ -21,7 +48,7 @@ export interface PracticeSession {
   challenges: Challenge[];
 }
 
-export type PracticeType = "weakest" | "random" | "unit";
+export type PracticeType = "weakest" | "random" | "unit" | "due";
 
 export function usePracticeGenerate() {
   const queryClient = useQueryClient();

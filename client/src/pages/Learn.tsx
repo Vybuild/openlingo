@@ -3,15 +3,38 @@ import { UserProgress } from "@/components/UserProgress";
 import { UnitBanner } from "@/components/UnitBanner";
 import { LessonButton } from "@/components/LessonButton";
 import { useUnits } from "@/hooks/use-units";
-import { useUserProgress } from "@/hooks/use-user-progress";
+import { useUserProgress, useUpsertUserProgress } from "@/hooks/use-user-progress";
+import { useCourses } from "@/hooks/use-courses";
+import { useDueCount } from "@/hooks/use-practice";
+import { api } from "@shared/routes";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { Redirect } from "wouter";
+import { Redirect, Link } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { cn } from "@/lib/utils";
 
 export default function Learn() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const { data: userProgress, isLoading: isProgressLoading } = useUserProgress();
   const { data: units, isLoading: isUnitsLoading } = useUnits();
+  const { data: dueCount = 0 } = useDueCount();
+  const { data: courses } = useCourses();
+  const upsertProgress = useUpsertUserProgress();
+  const queryClient = useQueryClient();
+
+  const switchCourse = (courseId: number) => {
+    if (courseId === userProgress?.activeCourseId) return;
+    upsertProgress.mutate(
+      { activeCourseId: courseId },
+      {
+        onSuccess: () => {
+          // Units and the review queue are course-scoped; refetch both.
+          queryClient.invalidateQueries({ queryKey: [api.units.list.path] });
+          queryClient.invalidateQueries({ queryKey: ["practice", "due-count"] });
+        },
+      }
+    );
+  };
 
   if (isAuthLoading || isProgressLoading || isUnitsLoading) {
     return (
@@ -47,6 +70,40 @@ export default function Learn() {
         
         {/* Feed */}
         <div className="flex-1 w-full max-w-[640px] flex flex-col gap-12">
+          {courses && courses.length > 1 && (
+            <div className="flex gap-2 flex-wrap">
+              {courses.map((course) => (
+                <button
+                  key={course.id}
+                  onClick={() => switchCourse(course.id)}
+                  className={cn(
+                    "flex items-center gap-2 rounded-2xl border-2 px-4 py-2 font-bold transition",
+                    course.id === userProgress?.activeCourseId
+                      ? "border-blue-400 bg-blue-50 text-blue-600"
+                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                  )}
+                >
+                  <img src={course.imageSrc} alt="" className="w-6 h-6 rounded" />
+                  {course.title}
+                </button>
+              ))}
+            </div>
+          )}
+          {dueCount > 0 && (
+            <Link href="/practice">
+              <a className="flex items-center gap-4 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 transition hover:border-amber-500 cursor-pointer">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-400 text-2xl text-white">
+                  ⟳
+                </div>
+                <div>
+                  <h2 className="font-bold text-slate-800">Review</h2>
+                  <p className="text-sm text-slate-500">
+                    {dueCount} {dueCount === 1 ? "item" : "items"} due for spaced review
+                  </p>
+                </div>
+              </a>
+            </Link>
+          )}
           {units?.map((unit) => (
             <div key={unit.id} className="flex flex-col gap-8">
               <UnitBanner title={unit.title} description={unit.description} />

@@ -3,7 +3,41 @@ import {
   courses, units, lessons, challenges, challengeOptions, userProgress, challengeProgress, lessonProgress,
   type Course, type Unit, type Lesson, type Challenge, type ChallengeOption, type UserProgress, type LessonProgress
 } from "@shared/schema";
-import { eq, and, asc, desc, sql, gte, lte } from "drizzle-orm";
+import { eq, and, asc, desc, sql, gte, lte, inArray } from "drizzle-orm";
+
+// SM-2 spaced-repetition scheduler. Returns the next interval/ease and the
+// absolute dueAt. Kept module-level so it's unit-testable and reused by any
+// challenge type. On a miss the card resets to a short relearn step; on a hit
+// the interval grows by the (adjusted) ease factor.
+const DAY_MS = 24 * 60 * 60 * 1000;
+export function computeSm2(
+  prev: { ease: number; reps: number; lapses: number },
+  correct: boolean
+): { ease: number; reps: number; lapses: number; intervalDays: number; dueAt: Date } {
+  let { ease, reps, lapses } = prev;
+  let intervalDays: number;
+  if (!correct) {
+    ease = Math.max(1.3, ease - 0.2);
+    lapses += 1;
+    reps = 0;
+    intervalDays = 0; // due again within the same session / next day
+  } else {
+    reps += 1;
+    ease = Math.min(3.0, ease + 0.1);
+    if (reps === 1) intervalDays = 1;
+    else if (reps === 2) intervalDays = 3;
+    else intervalDays = Math.round(prevInterval(reps) * ease);
+    intervalDays = Math.min(intervalDays, 180);
+  }
+  return { ease, reps, lapses, intervalDays, dueAt: new Date(Date.now() + intervalDays * DAY_MS) };
+}
+// Approximate the prior interval from rep count (we don't persist it separately
+// beyond intervalDays; this keeps growth roughly geometric: 1,3,~7,~17,…).
+function prevInterval(reps: number): number {
+  let i = 3;
+  for (let r = 3; r < reps; r++) i = Math.round(i * 2.3);
+  return i;
+}
 
 // Leaderboard entry type
 export interface LeaderboardEntry {
@@ -63,7 +97,9 @@ export interface IStorage {
   
   // Challenge Progress
   updateChallengeProgress(userId: string, challengeId: number, correct: boolean): Promise<void>;
-  
+  getDueChallenges(userId: string, limit?: number): Promise<(Challenge & { challengeOptions: ChallengeOption[] })[]>;
+  getDueCount(userId: string): Promise<number>;
+
   // Leaderboard
   getLeaderboard(limit?: number): Promise<LeaderboardEntry[]>;
   getWeeklyLeaderboard(limit?: number): Promise<LeaderboardEntry[]>;
@@ -273,14 +309,24 @@ export class DatabaseStorage implements IStorage {
         eq(challengeProgress.userId, userId),
         eq(challengeProgress.challengeId, challengeId)
       ));
-    
+
+    const prevEase = existing?.easeFactor ?? 2.5;
+    const prevReps = existing?.reps ?? 0;
+    const prevLapses = existing?.lapses ?? 0;
+    const sched = computeSm2({ ease: prevEase, reps: prevReps, lapses: prevLapses }, correct);
+
     if (existing) {
       await db.update(challengeProgress)
         .set({
           completed: existing.completed || correct,
           correctCount: correct ? existing.correctCount + 1 : existing.correctCount,
           incorrectCount: correct ? existing.incorrectCount : existing.incorrectCount + 1,
-          lastAttemptAt: new Date()
+          lastAttemptAt: new Date(),
+          easeFactor: sched.ease,
+          intervalDays: sched.intervalDays,
+          reps: sched.reps,
+          lapses: sched.lapses,
+          dueAt: sched.dueAt,
         })
         .where(eq(challengeProgress.id, existing.id));
     } else {
@@ -290,9 +336,50 @@ export class DatabaseStorage implements IStorage {
         completed: correct,
         correctCount: correct ? 1 : 0,
         incorrectCount: correct ? 0 : 1,
-        lastAttemptAt: new Date()
+        lastAttemptAt: new Date(),
+        easeFactor: sched.ease,
+        intervalDays: sched.intervalDays,
+        reps: sched.reps,
+        lapses: sched.lapses,
+        dueAt: sched.dueAt,
       });
     }
+  }
+
+  // Challenges whose next review is due (dueAt in the past), soonest first.
+  async getDueChallenges(userId: string, limit = 15): Promise<(Challenge & { challengeOptions: ChallengeOption[] })[]> {
+    const dueRows = await db.select({ challengeId: challengeProgress.challengeId })
+      .from(challengeProgress)
+      .where(and(
+        eq(challengeProgress.userId, userId),
+        lte(challengeProgress.dueAt, new Date())
+      ))
+      .orderBy(asc(challengeProgress.dueAt))
+      .limit(limit);
+
+    const ids = dueRows.map((r) => r.challengeId);
+    if (ids.length === 0) return [];
+
+    const rows = await db.select().from(challenges)
+      .where(inArray(challenges.id, ids));
+    const withOptions = await Promise.all(rows.map(async (challenge) => {
+      const options = await db.select().from(challengeOptions)
+        .where(eq(challengeOptions.challengeId, challenge.id));
+      return { ...challenge, challengeOptions: options };
+    }));
+    // Preserve due order.
+    withOptions.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    return withOptions;
+  }
+
+  async getDueCount(userId: string): Promise<number> {
+    const [row] = await db.select({ count: sql<number>`COUNT(*)` })
+      .from(challengeProgress)
+      .where(and(
+        eq(challengeProgress.userId, userId),
+        lte(challengeProgress.dueAt, new Date())
+      ));
+    return Number(row?.count ?? 0);
   }
 
   async createCourse(course: typeof courses.$inferInsert) {

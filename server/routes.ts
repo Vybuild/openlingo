@@ -190,6 +190,9 @@ export async function registerRoutes(
     let challenges;
     
     switch (type) {
+      case 'due':
+        challenges = await storage.getDueChallenges(userId, 15);
+        break;
       case 'weakest':
         challenges = await storage.getWeakestChallenges(userId, 10);
         break;
@@ -211,6 +214,14 @@ export async function registerRoutes(
     }
     
     res.json({ challenges });
+  });
+
+  app.get(api.practice.dueCount.path, async (req, res) => {
+    if (!req.isAuthenticated()) return res.status(401).send();
+    // @ts-ignore
+    const userId = req.user.claims.sub;
+    const count = await storage.getDueCount(userId);
+    res.json({ count });
   });
 
   app.post(api.practice.complete.path, async (req, res) => {
@@ -265,9 +276,11 @@ export async function registerRoutes(
   const { seedDatabase } = await import("./seed");
   await seedDatabase();
 
-  // Kannada script course (idempotent)
+  // Indic script courses (idempotent)
   const { seedKannadaCourse } = await import("./seed-kannada");
   await seedKannadaCourse();
+  const { seedTeluguCourse } = await import("./seed-telugu");
+  await seedTeluguCourse();
 
   return httpServer;
 }

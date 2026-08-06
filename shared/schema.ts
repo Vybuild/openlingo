@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, jsonb, real } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -126,6 +126,12 @@ export const challengeProgress = pgTable("challenge_progress", {
   correctCount: integer("correct_count").notNull().default(0),
   incorrectCount: integer("incorrect_count").notNull().default(0),
   lastAttemptAt: timestamp("last_attempt_at"),
+  // Spaced repetition (SM-2). dueAt drives the review queue.
+  easeFactor: real("ease_factor").notNull().default(2.5),
+  intervalDays: integer("interval_days").notNull().default(0),
+  reps: integer("reps").notNull().default(0),
+  lapses: integer("lapses").notNull().default(0),
+  dueAt: timestamp("due_at"),
 });
 
 export const challengeProgressRelations = relations(challengeProgress, ({ one }) => ({
