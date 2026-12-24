@@ -1,0 +1,39 @@
+{
+  "app_name": "OpenLingo",
+  "learn": "Learn",
+  "flashcards": "Flashcards",
+  "vocabulary": "Vocabulary",
+  "leaderboard": "Leaderboard",
+  "profile": "Profile",
+  "continue": "Continue",
+  "start": "Start",
+  "check": "Check",
+  "skip": "Skip",
+  "correct": "Correct!",
+  "incorrect": "Incorrect",
+  "hearts": "Hearts",
+  "streak": "Streak",
+  "xp": "XP",
+  "daily_goal": "Daily Goal",
+  "lesson_complete": "Lesson Complete!",
+  "you_earned": "You earned {xp} XP",
+  "review_now": "Review Now",
+  "cards_due": "Cards Due Today",
+  "no_cards_due": "No cards due! 🎉",
+  "words": "Words",
+  "phrases": "Phrases",
+  "slang": "Slang",
+  "greetings": {
+    "hello": "Hello",
+    "goodbye": "Goodbye",
+    "good_morning": "Good morning",
+    "good_evening": "Good evening"
+  },
+  "settings": {
+    "notifications": "Notifications",
+    "dark_mode": "Dark Mode",
+    "script_preference": "Script Preference",
+    "daily_goal": "Daily Goal",
+    "logout": "Log Out"
+  }
+}

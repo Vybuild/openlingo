@@ -7,7 +7,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import Landing from "@/pages/Landing";
 import Learn from "@/pages/Learn";
 import Lesson from "@/pages/Lesson";
+import Practice from "@/pages/Practice";
 import Leaderboard from "@/pages/Leaderboard";
+import Profile from "@/pages/Profile";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -16,7 +18,9 @@ function Router() {
       <Route path="/" component={Landing} />
       <Route path="/learn" component={Learn} />
       <Route path="/lesson/:id" component={Lesson} />
+      <Route path="/practice" component={Practice} />
       <Route path="/leaderboard" component={Leaderboard} />
+      <Route path="/profile" component={Profile} />
       
       {/* Placeholder for Quests/Shop - reuse Leaderboard layout or similar */}
       <Route path="/quests" component={Leaderboard} />

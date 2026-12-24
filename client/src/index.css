@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -7,44 +7,37 @@
 :root {
   --background: 0 0% 100%;
   --foreground: 222 47% 11%;
-  
-  /* Friendly Green (Primary) */
-  --primary: 142 71% 45%;
+
+  /* Apple Blue */
+  --primary: 211 100% 50%;
   --primary-foreground: 0 0% 100%;
-  --primary-depth: 142 71% 35%; /* For button shadow */
 
-  /* Locked/Neutral */
-  --muted: 210 40% 96%;
-  --muted-foreground: 215 16% 47%;
+  /* Neutral surfaces */
+  --muted: 220 14% 96%;
+  --muted-foreground: 220 9% 46%;
 
-  /* Action/Blue */
-  --accent: 199 89% 48%;
+  /* Accent */
+  --accent: 211 100% 50%;
   --accent-foreground: 0 0% 100%;
-  --accent-depth: 199 89% 38%;
 
-  /* Error/Red */
+  /* Error */
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --destructive-depth: 0 84% 50%;
 
-  /* Success/Yellow-Gold */
-  --warning: 47 100% 50%;
-  --warning-foreground: 30 50% 20%;
-  --warning-depth: 45 100% 40%;
+  --border: 220 13% 91%;
+  --input: 220 13% 91%;
+  --ring: 211 100% 50%;
 
-  --border: 214 32% 91%;
-  --input: 214 32% 91%;
-  --ring: 142 71% 45%;
-  
-  --radius: 1rem;
+  --radius: 0.75rem;
 }
 
 @layer base {
   body {
-    @apply bg-background text-foreground antialiased font-sans;
+    @apply bg-background text-foreground antialiased font-sans tracking-tight;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   
-  /* Custom scrollbar */
+  /* Subtle scrollbar */
   ::-webkit-scrollbar {
     width: 8px;
   }
@@ -57,19 +50,7 @@
 }
 
 @layer components {
-  .btn-primary {
-    @apply bg-green-500 text-white border-b-4 border-green-600 active:border-b-0 active:translate-y-1 transition-all uppercase tracking-wide font-bold rounded-xl hover:bg-green-400;
-  }
-  
-  .btn-secondary {
-    @apply bg-white text-slate-700 border-2 border-slate-200 border-b-4 active:border-b-2 active:translate-y-[2px] transition-all uppercase tracking-wide font-bold rounded-xl hover:bg-slate-50 hover:border-slate-300;
-  }
-  
-  .btn-danger {
-    @apply bg-red-500 text-white border-b-4 border-red-600 active:border-b-0 active:translate-y-1 transition-all uppercase tracking-wide font-bold rounded-xl hover:bg-red-400;
-  }
-  
-  .btn-super {
-    @apply bg-blue-500 text-white border-b-4 border-blue-600 active:border-b-0 active:translate-y-1 transition-all uppercase tracking-wide font-bold rounded-xl hover:bg-blue-400;
+  .glass-panel {
+    @apply bg-white/70 backdrop-blur-xl border border-white/30 shadow-lg;
   }
 }

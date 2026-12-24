@@ -7,6 +7,13 @@ import type { Express, RequestHandler } from "express";
 import memoize from "memoizee";
 import connectPg from "connect-pg-simple";
 import { authStorage } from "./storage";
+import {
+  assertSafeAuthConfig,
+  getSessionSecret,
+  isProduction,
+  resolveAuthMode,
+} from "../../config";
+import { attachBearerAuth } from "../../auth/bearer";
 
 const getOidcConfig = memoize(
   async () => {
@@ -28,13 +35,15 @@ export function getSession() {
     tableName: "sessions",
   });
   return session({
-    secret: process.env.SESSION_SECRET!,
+    secret: getSessionSecret(),
     store: sessionStore,
     resave: false,
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: true,
+      // Secure cookies require HTTPS. Local HTTP development would otherwise
+      // drop the session cookie and break login.
+      secure: isProduction(),
       maxAge: sessionTtl,
     },
   });
@@ -60,7 +69,83 @@ async function upsertUser(claims: any) {
   });
 }
 
+// Local development mode: bypass Replit OIDC and treat browser traffic as a
+// fixed local user. Enabled only with AUTH_MODE=local, and refused in
+// production by resolveAuthMode(). Mobile clients can still send a Bearer
+// token; attachBearerAuth runs after this middleware and overrides the user.
+export const LOCAL_USER_ID = "local-dev-user";
+const LOCAL_USER = {
+  id: LOCAL_USER_ID,
+  email: "dev@openlingo.local",
+  firstName: "Local",
+  lastName: "Developer",
+  profileImageUrl: null,
+};
+
+function setupLocalAuth(app: Express) {
+  app.use((req, _res, next) => {
+    // Leave Bearer-authenticated mobile requests alone so login/register
+    // can identify a real account even while the web UI uses local mode.
+    if (req.headers.authorization?.toLowerCase().startsWith("bearer ")) {
+      req.isAuthenticated = (() => false) as typeof req.isAuthenticated;
+      next();
+      return;
+    }
+
+    (req as any).user = {
+      claims: {
+        sub: LOCAL_USER.id,
+        email: LOCAL_USER.email,
+        first_name: LOCAL_USER.firstName,
+      },
+      // Far-future expiry so the token-refresh path in isAuthenticated
+      // never triggers.
+      expires_at: Math.floor(Date.now() / 1000) + 10 * 365 * 24 * 3600,
+    };
+    req.isAuthenticated = (() => true) as typeof req.isAuthenticated;
+    next();
+  });
+  app.get("/api/login", (_req, res) => res.redirect("/learn"));
+  app.get("/api/callback", (_req, res) => res.redirect("/learn"));
+  app.get("/api/logout", (_req, res) => res.redirect("/"));
+}
+
+function setupPasswordOnlyAuth(app: Express) {
+  app.set("trust proxy", 1);
+  app.use(getSession());
+  app.use(passport.initialize());
+  app.use(passport.session());
+  passport.serializeUser((user: Express.User, cb) => cb(null, user));
+  passport.deserializeUser((user: Express.User, cb) => cb(null, user));
+
+  // Web UI still links to /api/login; without Replit OIDC those routes
+  // cannot complete a browser session. Point developers at password auth.
+  app.get("/api/login", (_req, res) => {
+    res.status(501).json({
+      message:
+        "Browser Replit login is not configured. Set REPL_ID and AUTH_MODE=replit, or use POST /api/v1/auth/login.",
+    });
+  });
+  app.get("/api/logout", (_req, res) => res.redirect("/"));
+}
+
 export async function setupAuth(app: Express) {
+  assertSafeAuthConfig();
+  const authMode = resolveAuthMode();
+
+  if (authMode === "local") {
+    await authStorage.upsertUser(LOCAL_USER);
+    setupLocalAuth(app);
+    app.use(attachBearerAuth);
+    return;
+  }
+
+  if (authMode === "password") {
+    setupPasswordOnlyAuth(app);
+    app.use(attachBearerAuth);
+    return;
+  }
+
   app.set("trust proxy", 1);
   app.use(getSession());
   app.use(passport.initialize());
@@ -128,12 +213,15 @@ export async function setupAuth(app: Express) {
       );
     });
   });
+
+  // Mobile/API clients authenticate with JWTs even when the web app uses Replit.
+  app.use(attachBearerAuth);
 }
 
 export const isAuthenticated: RequestHandler = async (req, res, next) => {
   const user = req.user as any;
 
-  if (!req.isAuthenticated() || !user.expires_at) {
+  if (!req.isAuthenticated() || !user?.expires_at) {
     return res.status(401).json({ message: "Unauthorized" });
   }
 
