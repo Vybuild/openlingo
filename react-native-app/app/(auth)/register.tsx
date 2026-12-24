@@ -2,9 +2,9 @@ import { View, Text, TextInput, Pressable, ActivityIndicator } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuthStore } from '@/stores/auth-store';
+import { formResolver } from '@/lib/form-resolver';
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 
@@ -26,7 +26,7 @@ export default function RegisterScreen() {
   const [showPassword, setShowPassword] = useState(false);
 
   const { control, handleSubmit, formState: { errors } } = useForm<RegisterForm>({
-    resolver: zodResolver(registerSchema),
+    resolver: formResolver(registerSchema),
     defaultValues: {
       displayName: '',
       email: '',

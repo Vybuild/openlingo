@@ -1,6 +1,6 @@
-import { View, Text, Pressable, ViewStyle } from 'react-native';
+import { Pressable, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 interface LessonButtonProps {
   lessonNumber: number;
@@ -14,7 +14,6 @@ interface LessonButtonProps {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function LessonButton({
-  lessonNumber,
   isLocked,
   isCompleted,
   isCurrent,

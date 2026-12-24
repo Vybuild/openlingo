@@ -13,7 +13,12 @@ export default defineConfig({
       include: ['server/**/*.ts', 'shared/**/*.ts'],
       exclude: ['**/*.test.ts', '**/*.spec.ts', '**/index.ts']
     },
-    testTimeout: 10000
+    testTimeout: 10000,
+    env: {
+      DATABASE_URL: 'postgresql://localhost:5432/openlingo',
+      JWT_SECRET: 'test-jwt-secret-value',
+      SESSION_SECRET: 'test-session-secret',
+    },
   },
   resolve: {
     alias: {

@@ -1,9 +1,23 @@
-import type { Express } from "express";
+import type { Express, Response } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
 import { z } from "zod";
+import {
+  getAuthenticatedFirstName,
+  getAuthenticatedUserId,
+  type AuthenticatedRequest,
+} from "./auth/request-user";
+
+function requireUserId(req: AuthenticatedRequest, res: Response): string | null {
+  const userId = getAuthenticatedUserId(req);
+  if (!userId) {
+    res.status(401).json({ message: "Unauthorized" });
+    return null;
+  }
+  return userId;
+}
 
 // XP reward constants
 const LESSON_XP_REWARD = 10;
@@ -36,14 +50,17 @@ export async function registerRoutes(
   });
 
   app.get(api.units.list.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
-    
-    // Get user's active course instead of hardcoded value
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
+
     const progress = await storage.getUserProgress(userId);
-    const courseId = progress?.activeCourseId ?? 1; // Default to 1 only if no progress
-    
+    const requestedCourseId = Number(req.query.courseId);
+    // Mobile clients pass ?courseId=; the web app uses the user's active course.
+    const courseId =
+      Number.isInteger(requestedCourseId) && requestedCourseId > 0
+        ? requestedCourseId
+        : (progress?.activeCourseId ?? 1);
+
     const units = await storage.getUnits(courseId, userId);
     res.json(units);
   });
@@ -56,9 +73,8 @@ export async function registerRoutes(
 
   // Challenge answer endpoint - handles hearts and progress
   app.post(api.challenges.answer.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     const challengeId = Number(req.params.id);
     const { correct } = req.body;
     
@@ -82,9 +98,8 @@ export async function registerRoutes(
   });
 
   app.post(api.lessons.complete.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     const lessonId = Number(req.params.id);
     const { score = 100 } = req.body; // Score out of 100
     
@@ -117,9 +132,8 @@ export async function registerRoutes(
 
   // Refill hearts endpoint
   app.post(api.userProgress.refillHearts.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     
     const progress = await storage.getUserProgress(userId);
     if (!progress) return res.status(404).json({ message: "Progress not found" });
@@ -130,9 +144,8 @@ export async function registerRoutes(
   });
 
   app.get(api.userProgress.get.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     
     let progress = await storage.getUserProgress(userId);
     
@@ -140,8 +153,7 @@ export async function registerRoutes(
     if (!progress) {
       progress = await storage.upsertUserProgress({
         userId,
-        // @ts-ignore
-        userName: req.user.claims.first_name || "User",
+        userName: getAuthenticatedFirstName(req as AuthenticatedRequest) || "User",
         userImageSrc: "/mascot.svg",
         activeCourseId: 1,
         hearts: 5,
@@ -158,9 +170,8 @@ export async function registerRoutes(
   });
 
   app.post(api.userProgress.upsert.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     
     const input = { ...req.body, userId };
     const progress = await storage.upsertUserProgress(input);
@@ -182,9 +193,8 @@ export async function registerRoutes(
 
   // === PRACTICE MODE ROUTES ===
   app.post(api.practice.generate.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     const { type = 'random', unitId } = req.body;
     
     let challenges;
@@ -217,17 +227,15 @@ export async function registerRoutes(
   });
 
   app.get(api.practice.dueCount.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     const count = await storage.getDueCount(userId);
     res.json({ count });
   });
 
   app.post(api.practice.complete.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     const { correctCount, totalCount } = req.body;
     
     // Calculate XP earned
@@ -253,9 +261,8 @@ export async function registerRoutes(
 
   // === ACHIEVEMENTS ROUTE ===
   app.get(api.achievements.list.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     
     const achievements = await storage.getUserAchievements(userId);
     res.json(achievements);
@@ -263,9 +270,8 @@ export async function registerRoutes(
 
   // === STATS ROUTE ===
   app.get(api.stats.get.path, async (req, res) => {
-    if (!req.isAuthenticated()) return res.status(401).send();
-    // @ts-ignore
-    const userId = req.user.claims.sub;
+    const userId = requireUserId(req as AuthenticatedRequest, res);
+    if (!userId) return;
     
     const stats = await storage.getUserStats(userId);
     res.json(stats);

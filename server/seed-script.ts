@@ -1,5 +1,6 @@
 import { storage } from "./storage";
 import { LOCAL_USER_ID } from "./replit_integrations/auth/replitAuth";
+import { resolveAuthMode } from "./config";
 
 // Generic seeder for an abugida "learn the script" course (Kannada, Telugu, …).
 // Each letter becomes two SELECT challenges — glyph→sound and sound→glyph —
@@ -104,7 +105,7 @@ export async function seedScriptCourse(def: ScriptCourse) {
 
 // In local mode, point the dev user's active course at the given id.
 export async function setActiveCourse(courseId: number) {
-  if (process.env.AUTH_MODE === "local") {
+  if (resolveAuthMode() === "local") {
     await storage.upsertUserProgress({ userId: LOCAL_USER_ID, activeCourseId: courseId });
   }
 }

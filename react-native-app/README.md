@@ -50,7 +50,17 @@ react-native-app/
 ```bash
 cd react-native-app
 npm install
+cp .env.example .env
 ```
+
+Point `EXPO_PUBLIC_API_URL` at a running OpenLingo server. The app signs in
+with `POST /api/v1/auth/login` and `POST /api/v1/auth/register`, then sends
+`Authorization: Bearer <token>` on later requests.
+
+The API server must have email/password auth enabled (`AUTH_MODE=password`,
+`AUTH_MODE=replit`, or development `AUTH_MODE=local`). After pulling schema
+changes, run `npm run db:push` from the repo root so `users.password_hash`
+exists.
 
 ### Running the App
 

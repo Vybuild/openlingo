@@ -17,7 +17,7 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
-  const { initialize, isLoading } = useAuthStore();
+  const { initialize } = useAuthStore();
 
   useEffect(() => {
     initialize();

@@ -20,7 +20,9 @@
       "@lib/*": ["src/lib/*"],
       "@stores/*": ["src/stores/*"],
       "@theme/*": ["src/theme/*"],
-      "@types/*": ["src/types/*"]
+      "@types/*": ["src/types/*"],
+      "react-hook-form": ["./node_modules/react-hook-form"],
+      "@hookform/resolvers/zod": ["./node_modules/@hookform/resolvers/zod"]
     }
   },
   "include": [

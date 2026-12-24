@@ -9,6 +9,8 @@ import {
   courses, units, lessons, challenges, challengeOptions, userProgress
 } from './schema';
 
+export type { Course, UserProgress } from './schema';
+
 export const errorSchemas = {
   validation: z.object({
     message: z.string(),
